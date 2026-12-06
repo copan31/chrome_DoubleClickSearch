@@ -4,9 +4,9 @@ Select text on a page, then double-click the right mouse button. The extension s
 
 ページ上の文字を選択してから、マウスの右ボタンをダブルクリックします。選択した文字列を Chrome の既定の検索エンジンで検索し、結果を新しいタブで開きます。右クリック 1 回は、これまで通りコンテキストメニューを開きます。
 
-This is a Manifest V3 extension for current Chrome (version 2.0.0). Chrome has disabled Manifest V2, so the previous package cannot run. The search behavior matches the Firefox add-on [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch) v2.1.0: the query goes to the engine the user chose, not to a fixed Google URL.
+This is a Manifest V3 extension for current Chrome (version 2.0.1). Chrome has disabled Manifest V2, so the previous package cannot run. The search behavior matches the Firefox add-on [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch): the query goes to the engine the user chose, not to a fixed Google URL.
 
-現行の Chrome 向け Manifest V3 拡張機能です（バージョン 2.0.0）。Chrome では Manifest V2 が無効なため、以前のパッケージは動作しません。検索の動作は Firefox 版 [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch) v2.1.0 に合わせ、ユーザーが選んだ検索エンジンを使います。Google の URL は固定していません。
+現行の Chrome 向け Manifest V3 拡張機能です（バージョン 2.0.1）。Chrome では Manifest V2 が無効なため、以前のパッケージは動作しません。検索の動作は Firefox 版 [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch) に合わせ、ユーザーが選んだ検索エンジンを使います。Google の URL は固定していません。
 
 ## Use / 使い方
 
@@ -24,17 +24,19 @@ This is a Manifest V3 extension for current Chrome (version 2.0.0). Chrome has d
 
 ## Permissions / 権限
 
-The manifest asks for one API permission:
+The manifest asks for two API permissions:
 
 - `search` — `chrome.search.query`, to open a query with the default search engine. This permission has no install-time warning on its own.
+- `scripting` — `chrome.scripting.executeScript`, to inject the content script into tabs that were already open. This permission has no install-time warning on its own.
 
-The content script is registered for `*://*/*`, which is the host access the gesture needs on ordinary http(s) pages. Chrome shows the site-access warning for that script. There is no separate `host_permissions` entry, no `tabs` permission, and no remote code. `file://` pages are not matched, same as the Firefox add-on.
+`host_permissions` is `http://*/*` and `https://*/*`. Programmatic injection needs host access; the content script match does not grant it. Those are the same sites as the content script's `*://*/*` match, which already shows Chrome's site-access warning ("Read and change all your data on all websites"). The host permissions stay inside that access, so they do not add a second warning. The `tabs` permission is not used. It would add a separate "Read your browsing history" warning, and host access is enough to list open http(s) tabs. There is no remote code. `file://` pages are not matched, same as the Firefox add-on.
 
-マニフェストの API 権限は 1 つです。
+マニフェストの API 権限は 2 つです。
 
 - `search` — 既定の検索エンジンで検索を開く `chrome.search.query`。この権限だけでは、インストール時の警告は出ません。
+- `scripting` — すでに開いているタブへコンテンツスクリプトを入れる `chrome.scripting.executeScript`。この権限だけでも、インストール時の警告は出ません。
 
-コンテンツスクリプトは `*://*/*` に登録しています。通常の http(s) ページでこの操作を行うために必要なホストアクセスで、Chrome はこのスクリプトに対してサイトアクセスの警告を出します。別の `host_permissions` は置かず、`tabs` 権限もなく、外部コードの読み込みもありません。`file://` は Firefox 版と同じく対象外です。
+`host_permissions` は `http://*/*` と `https://*/*` です。スクリプトを後から入れるにはホスト権限が必要で、コンテンツスクリプトの登録だけでは足りません。範囲はコンテンツスクリプトの `*://*/*` と同じです。Chrome はもともと、そのスクリプトに対して「アクセスしたすべてのサイトのデータを読み取り、変更する」という警告を出します。ホスト権限はこの範囲の中に収まるので、警告は増えません。`tabs` 権限は使っていません。使うと「閲覧履歴を読み取る」という別の警告が増えます。開いている http(s) タブを探すだけなら、ホスト権限で足ります。外部コードの読み込みはありません。`file://` は Firefox 版と同じく対象外です。
 
 ## Load unpacked / 開発中に読み込む
 
@@ -42,9 +44,13 @@ The content script is registered for `*://*/*`, which is the host access the ges
 2. Turn on Developer mode.
 3. Choose **Load unpacked** and select this directory (the folder that contains `manifest.json`).
 
+Tabs that are already open get the script on install and on update. You do not have to reload ordinary http(s) pages. `chrome://` pages and the Chrome Web Store still cannot run it.
+
 1. `chrome://extensions` を開きます。
 2. デベロッパーモードをオンにします。
 3. **パッケージ化されていない拡張機能を読み込む** から、このディレクトリ（`manifest.json` があるフォルダ）を選びます。
+
+インストール時と更新時に、すでに開いているタブへもスクリプトを入れます。普通の http(s) ページは、読み込み直さなくて大丈夫です。`chrome://` のページと Chrome ウェブストアでは、今まで通り動きません。
 
 ## Chrome Web Store zip / ストア用 zip
 
@@ -56,7 +62,7 @@ From the repository root / リポジトリのルートで:
 
 ```bash
 mkdir -p dist
-zip -r dist/double-click-search-2.0.0.zip \
+zip -r dist/double-click-search-2.0.1.zip \
   manifest.json \
   LICENSE \
   background-scripts \
@@ -83,14 +89,18 @@ Version 1.0.0 listened for `mousedown` and treated the first click of any button
 
 1.0.0 は `mousedown` を監視し、どのボタンでも最初の 1 回をダブルクリックの開始として 350ms 覚えていました。その間の右クリックで検索し、`preventDefault` していました。文字列選択は左ボタンなので、すばやく選択した直後の右クリック 1 回でも検索が走っていました。
 
-In current Chrome the context menu is a separate `contextmenu` event dispatched after `mousedown`. Cancelling `mousedown` does not cancel that menu by itself. The search still started, which is the bug. 2.0.0 searches only when the right button's own click count is 2 (`event.detail === 2` on a trusted `mousedown`). That follows the system double-click speed and distance, and it is a different button from the one used to select text.
+In current Chrome the context menu is a separate `contextmenu` event. Cancelling `mousedown` does not cancel that menu. Version 2.0.0 searched only when `event.detail === 2` on a trusted right-button `mousedown`. That works on Linux, where the second right-click is reported as detail 2. On Windows, Chrome opens the context menu when the first right button is released. The second press closes that menu, and Chrome sets the click count back to 1, so `detail` stays 1 and the search never starts.
 
-現行の Chrome では、コンテキストメニューは `mousedown` の後に送られる別の `contextmenu` イベントです。`mousedown` をキャンセルしても、それだけではメニューは消えません。ただし検索自体は始まるので、これが不具合です。2.0.0 は、信頼された `mousedown` で右ボタン自身のクリック回数が 2 のとき（`event.detail === 2`）だけ検索します。間隔と移動量は OS のダブルクリック設定に従い、文字選択に使う左ボタンとは別です。
+現行の Chrome では、コンテキストメニューは別の `contextmenu` イベントです。`mousedown` をキャンセルしても、メニューは消えません。2.0.0 は、信頼された右ボタンの `mousedown` で `event.detail === 2` のときだけ検索していました。Linux では 2 回目が detail 2 になるので動きます。Windows では、右ボタンを 1 回離したときにメニューが開きます。2 回目はそのメニューを閉じる操作になり、Chrome がクリック回数を 1 に戻すため、`detail` は 2 にならず、検索が始まりません。
 
-A single right-click is left alone, including one that comes right after a selection. The second press of a real right double-click cancels only that press's `contextmenu` event, so the menu does not stay up in front of the search. The Firefox add-on still arms on any first click; this port does not keep that part.
+Version 2.0.1 times the clicks itself, the same way as the Firefox add-on. A right-button press is a double-click when the previous right-button press was at most 350ms earlier. A left or middle press clears that memory, so a right-click immediately after a drag-select does not search. A single right-click is not cancelled, and the context menu opens as usual.
 
-選択の直後も含め、右クリック 1 回はそのままです。本当の右ダブルクリックの 2 回目だけ、その押下の `contextmenu` をキャンセルし、メニューが検索の前に残らないようにします。Firefox 版は今も最初のクリックがどのボタンでも開始扱いです。こちらはその部分を合わせていません。
+2.0.1 は Firefox 版と同じく、クリックの間隔を自分で測ります。直前の右ボタンから 350 ミリ秒以内の右ボタンをダブルクリックとみなします。左ボタンか中ボタンを押すと、その記録は消えます。ドラッグで文字を選んだ直後の右クリックでは検索しません。右クリック 1 回はキャンセルせず、コンテキストメニューは今まで通り開きます。
 
-The gesture runs in the top-level page only, same as the Firefox add-on. It does not run inside iframes, on `chrome://` pages, or on other pages Chrome blocks extensions from modifying. The query is the selection as-is, including leading or trailing spaces. In a text field, the field's own selection is used when the page selection is empty.
+On that second right-click, `mouseup` or `contextmenu` — whichever arrives first — calls `preventDefault` and sends the selection once. Windows fires `contextmenu` after `mouseup`. Linux and macOS fire `contextmenu` on `mousedown`, before `mouseup`. The later of those two events still cancels the menu for that press, even if the selection has already been cleared. Only trusted events count. If the extension is reloaded while the page stays open, the send is ignored instead of throwing. The selection in a text field is used when the page selection is empty.
 
-この操作は Firefox 版と同じく、トップレベルのページだけで有効です。iframe の中、`chrome://` ページ、Chrome が拡張機能による変更を許さないページでは動きません。検索語は選択されたそのままです。前後の空白も含まれます。入力欄では、ページ側の選択が空のとき、その欄の選択範囲を使います。
+その 2 回目では、`mouseup` と `contextmenu` のうち先に来た方で `preventDefault` し、選択文字を 1 回だけ送ります。Windows はボタンを離したあとに `contextmenu` が来ます。Linux と macOS は押したときに `contextmenu` が来て、そのあとで `mouseup` です。後から来た方も、その押下のメニューは出さないようにします。選択がすでに消えていても同じです。信頼されたイベントだけを見ます。拡張機能を読み込み直したあとにページが開いたままでも、送信はエラーにせず無視します。入力欄では、ページ側の選択が空のとき、その欄の選択範囲を使います。
+
+The gesture runs in the top-level page only, same as the Firefox add-on. It does not run inside iframes, on `chrome://` pages, or on other pages Chrome blocks extensions from modifying. The query is the selection as-is, including leading or trailing spaces. A second injection into the same page removes the previous listener before adding another, so one double-click does not search twice.
+
+この操作は Firefox 版と同じく、トップレベルのページだけで有効です。iframe の中、`chrome://` ページ、Chrome が拡張機能による変更を許さないページでは動きません。検索語は選択されたそのままです。前後の空白も含まれます。同じページにスクリプトがもう一度入ったときは、先の待ち受けを外してから付け直すので、ダブルクリック 1 回で検索が 2 回走ることはありません。
