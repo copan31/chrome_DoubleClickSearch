@@ -4,9 +4,9 @@ Select text on a page, then double-click the right mouse button. The extension s
 
 ページ上の文字を選択してから、マウスの右ボタンをダブルクリックします。選択した文字列を Chrome の既定の検索エンジンで検索し、結果を新しいタブで開きます。右クリック 1 回は、これまで通りコンテキストメニューを開きます。
 
-This is a Manifest V3 extension for current Chrome (version 2.0.1). Chrome has disabled Manifest V2, so the previous package cannot run. The search behavior matches the Firefox add-on [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch): the query goes to the engine the user chose, not to a fixed Google URL.
+This is a Manifest V3 extension for current Chrome (version 2.0.2). Chrome has disabled Manifest V2, so the previous package cannot run. The search behavior matches the Firefox add-on [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch): the query goes to the engine the user chose, not to a fixed Google URL.
 
-現行の Chrome 向け Manifest V3 拡張機能です（バージョン 2.0.1）。Chrome では Manifest V2 が無効なため、以前のパッケージは動作しません。検索の動作は Firefox 版 [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch) に合わせ、ユーザーが選んだ検索エンジンを使います。Google の URL は固定していません。
+現行の Chrome 向け Manifest V3 拡張機能です（バージョン 2.0.2）。Chrome では Manifest V2 が無効なため、以前のパッケージは動作しません。検索の動作は Firefox 版 [firefox_DoubleClickSearch](https://github.com/copan31/firefox_DoubleClickSearch) に合わせ、ユーザーが選んだ検索エンジンを使います。Google の URL は固定していません。
 
 ## Use / 使い方
 
@@ -62,7 +62,7 @@ From the repository root / リポジトリのルートで:
 
 ```bash
 mkdir -p dist
-zip -r dist/double-click-search-2.0.1.zip \
+zip -r dist/double-click-search-2.0.2.zip \
   manifest.json \
   LICENSE \
   background-scripts \
@@ -93,14 +93,34 @@ In current Chrome the context menu is a separate `contextmenu` event. Cancelling
 
 現行の Chrome では、コンテキストメニューは別の `contextmenu` イベントです。`mousedown` をキャンセルしても、メニューは消えません。2.0.0 は、信頼された右ボタンの `mousedown` で `event.detail === 2` のときだけ検索していました。Linux では 2 回目が detail 2 になるので動きます。Windows では、右ボタンを 1 回離したときにメニューが開きます。2 回目はそのメニューを閉じる操作になり、Chrome がクリック回数を 1 に戻すため、`detail` は 2 にならず、検索が始まりません。
 
-Version 2.0.1 times the clicks itself, the same way as the Firefox add-on. A right-button press is a double-click when the previous right-button press was at most 350ms earlier. A left or middle press clears that memory, so a right-click immediately after a drag-select does not search. A single right-click is not cancelled, and the context menu opens as usual.
+Version 2.0.1 timed right-button `mousedown` events, 350ms apart. That still did not search on Windows. A log from that machine showed the first right-click as `mousedown`, `mouseup`, `auxclick`, then `contextmenu`. The second right-click never delivered `mousedown`: the open menu swallowed it, and the page only received `mouseup` and `contextmenu`. The extension was waiting for the missing `mousedown`.
 
-2.0.1 は Firefox 版と同じく、クリックの間隔を自分で測ります。直前の右ボタンから 350 ミリ秒以内の右ボタンをダブルクリックとみなします。左ボタンか中ボタンを押すと、その記録は消えます。ドラッグで文字を選んだ直後の右クリックでは検索しません。右クリック 1 回はキャンセルせず、コンテキストメニューは今まで通り開きます。
+2.0.1 は右ボタンの `mousedown` の間隔を 350 ミリ秒で測っていました。Windows ではそれでも検索が始まりませんでした。その環境のログでは、1 回目は `mousedown`、`mouseup`、`auxclick`、`contextmenu` の順でした。2 回目の `mousedown` はページに届きません。開いているメニューが受け取り、ページに来るのは `mouseup` と `contextmenu` だけです。拡張機能は届かない `mousedown` を待っていました。
 
-On that second right-click, `mouseup` or `contextmenu` — whichever arrives first — calls `preventDefault` and sends the selection once. Windows fires `contextmenu` after `mouseup`. Linux and macOS fire `contextmenu` on `mousedown`, before `mouseup`. The later of those two events still cancels the menu for that press, even if the selection has already been cleared. Only trusted events count. If the extension is reloaded while the page stays open, the send is ignored instead of throwing. The selection in a text field is used when the page selection is empty.
+Version 2.0.2 pairs trusted `contextmenu` events. That event is fired for every right-click on Windows, Linux, and macOS. Two of them at most 350ms apart are a double-click. The first is never cancelled, so a single right-click still opens the menu. The second calls `preventDefault` and sends the selection once, then the pair is cleared, so a third quick right-click does not search again. A left or middle `mousedown` between the two clears the pair, so a right-click right after a drag-select does not search. Right-button `mousedown` and stray `mouseup` events are ignored. Only trusted events count. If the extension is reloaded while the page stays open, the send is ignored instead of throwing. The selection in a text field is used when the page selection is empty.
 
-その 2 回目では、`mouseup` と `contextmenu` のうち先に来た方で `preventDefault` し、選択文字を 1 回だけ送ります。Windows はボタンを離したあとに `contextmenu` が来ます。Linux と macOS は押したときに `contextmenu` が来て、そのあとで `mouseup` です。後から来た方も、その押下のメニューは出さないようにします。選択がすでに消えていても同じです。信頼されたイベントだけを見ます。拡張機能を読み込み直したあとにページが開いたままでも、送信はエラーにせず無視します。入力欄では、ページ側の選択が空のとき、その欄の選択範囲を使います。
+2.0.2 は、信頼された `contextmenu` を 2 つ組にして判定します。このイベントは Windows でも Linux でも macOS でも、右クリックのたびに来ます。350 ミリ秒以内の 2 回をダブルクリックとみなします。1 回目はキャンセルしないので、右クリック 1 回は今まで通りメニューを開きます。2 回目で `preventDefault` し、選択文字を 1 回だけ送り、組を消します。そのため、すぐ 3 回目を押しても検索はもう一度走りません。間に左ボタンか中ボタンの `mousedown` があると組は消えるので、ドラッグで選んだ直後の右クリックでは検索しません。右ボタンの `mousedown` と、余分な `mouseup` は見ません。信頼されたイベントだけを見ます。拡張機能を読み込み直したあとにページが開いたままでも、送信はエラーにせず無視します。入力欄では、ページ側の選択が空のとき、その欄の選択範囲を使います。
 
 The gesture runs in the top-level page only, same as the Firefox add-on. It does not run inside iframes, on `chrome://` pages, or on other pages Chrome blocks extensions from modifying. The query is the selection as-is, including leading or trailing spaces. A second injection into the same page removes the previous listener before adding another, so one double-click does not search twice.
 
 この操作は Firefox 版と同じく、トップレベルのページだけで有効です。iframe の中、`chrome://` ページ、Chrome が拡張機能による変更を許さないページでは動きません。検索語は選択されたそのままです。前後の空白も含まれます。同じページにスクリプトがもう一度入ったときは、先の待ち受けを外してから付け直すので、ダブルクリック 1 回で検索が 2 回走ることはありません。
+
+## Changelog / 更新履歴
+
+### 2.0.2
+
+Windows では 2 回目の右クリックの `mousedown` がページに届かない。判定を `contextmenu` の間隔に変えた。右クリック 1 回はメニューのまま。3 回目ですぐには再検索しない。
+
+On Windows the second right-click's `mousedown` never reaches the page. The gesture now pairs `contextmenu` events. A single right-click still opens the menu, and a third quick right-click does not search again.
+
+### 2.0.1
+
+右ボタンの `mousedown` の間隔で判定した。Windows では 2 回目の `mousedown` が届かず、検索しなかった。インストール前から開いているタブへスクリプトを入れるようにした。
+
+Timed right-button `mousedown` events. On Windows the second `mousedown` never arrived, so the search did not run. Also injects the content script into tabs that were already open.
+
+### 2.0.0
+
+Manifest V3。既定の検索エンジンで検索する。`event.detail === 2` で判定したため、Windows では動かなかった。
+
+Manifest V3. Searches with the default engine. `event.detail === 2` never became 2 on Windows, so the search did not run.

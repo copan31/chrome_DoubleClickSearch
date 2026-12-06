@@ -199,6 +199,8 @@ test("Chrome double right-click searches, and a single click or drag-select does
     await page.keyboard.press("Escape");
 
     await selectPageText(page);
+    // Linux Chrome still delivers the second mousedown. The Windows sequence,
+    // where that mousedown never arrives, is replayed in tests/gesture.test.js.
     await doubleRightClick(page, textPoint.x, textPoint.y);
     const pageSearch = await waitForToken(browser, "page-token", 8000);
     assert.ok(pageSearch, "expected a search tab for the page selection, urls=" + (await pageUrls(browser)).join(" | "));

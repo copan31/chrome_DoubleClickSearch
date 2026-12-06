@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Double Click Search",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "minimum_chrome_version": "96",
   "author": "kppk05",
   "description": "Search the selected text with your default search engine in a new tab by double right-clicking.",

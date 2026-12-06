@@ -3,10 +3,8 @@
 
   var RIGHT_BUTTON = 2;
   var DOUBLE_CLICK_MS = 350;
-  // If mouseup or contextmenu never arrives, drop the pending gesture.
-  var GESTURE_TIMEOUT_MS = 1000;
   var INSTALL_KEY = "__doubleClickSearch";
-  var VERSION = "2.0.1";
+  var VERSION = "2.0.2";
 
   function readSelectedText(win, doc) {
     var selection = win && typeof win.getSelection === "function" ? win.getSelection() : null;
@@ -53,128 +51,66 @@
     var getSelectedText = options.selectedText;
     var notify = options.sendSearch;
     var now = options.now || function () { return Date.now(); };
-    var setTimer = options.setTimer || function (fn, delay) { return setTimeout(fn, delay); };
-    var clearTimer = options.clearTimer || function (id) { clearTimeout(id); };
 
-    // null means there is no earlier right-click. 0 is a real timestamp.
-    var lastRightDownAt = null;
-    var gesture = 0;
-    // false, "pending" (second right-click, search not sent yet), or "sent".
-    var rightDoubleClick = false;
-    var sawMouseUp = false;
-    var sawContextMenu = false;
-    var timer = null;
+    // null means there is no earlier contextmenu. 0 is a real timestamp.
+    // The pair is two contextmenu events, not mousedowns. On Windows the
+    // open native menu swallows the second right-button mousedown, so the
+    // page only sees mouseup and contextmenu for that click.
+    var lastContextMenuAt = null;
 
-    function cancelTimer() {
-      if (timer !== null) {
-        clearTimer(timer);
-        timer = null;
-      }
-    }
-
-    function clearGesture() {
-      rightDoubleClick = false;
-      sawMouseUp = false;
-      sawContextMenu = false;
-      cancelTimer();
-    }
-
-    function scheduleClear(generation) {
-      cancelTimer();
-      timer = setTimer(function () {
-        timer = null;
-        if (gesture === generation) {
-          rightDoubleClick = false;
-          sawMouseUp = false;
-          sawContextMenu = false;
-        }
-      }, GESTURE_TIMEOUT_MS);
-    }
-
-    // Arm only on a right-button press. A later left or middle press cancels
-    // the pair, so drag-selecting and then right-clicking is not a double-click.
     function onMouseDown(event) {
       if (!event || !event.isTrusted) {
         return;
       }
+      // Right-button presses are ignored. A left or middle press cancels
+      // the pair, so drag-selecting and then right-clicking does not search.
+      if (event.button === RIGHT_BUTTON) {
+        return;
+      }
+      lastContextMenuAt = null;
+    }
 
-      gesture += 1;
-      sawMouseUp = false;
-      sawContextMenu = false;
-
+    // contextmenu is fired for every right-click on Windows, Linux, and
+    // macOS. The first one is never cancelled, so a single right-click
+    // still opens the menu. The second one inside 350ms searches once and
+    // clears the pair, so a third quick right-click does not search again.
+    function onContextMenu(event) {
+      if (!event || !event.isTrusted) {
+        return;
+      }
       if (event.button !== RIGHT_BUTTON) {
-        lastRightDownAt = null;
-        rightDoubleClick = false;
-        cancelTimer();
         return;
       }
 
       var at = now();
-      var isDouble = lastRightDownAt !== null && (at - lastRightDownAt) <= DOUBLE_CLICK_MS;
-      lastRightDownAt = isDouble ? null : at;
-      rightDoubleClick = isDouble ? "pending" : false;
-
-      if (isDouble) {
-        scheduleClear(gesture);
-      } else {
-        cancelTimer();
-      }
-    }
-
-    // Search once per double right-click. preventDefault runs only on that
-    // second click, so a single right-click still opens the context menu.
-    // Windows fires contextmenu after mouseup; Linux and macOS fire it on
-    // mousedown, before mouseup. Whichever arrives first sends the query.
-    // The state stays "sent" until both have been seen, so the later
-    // contextmenu on Windows is still cancelled. A 1000ms timer covers a
-    // click that never finishes.
-    function onRightDoubleClick(event) {
-      if (!event || !event.isTrusted) {
-        return;
-      }
-      if (event.button !== RIGHT_BUTTON || !rightDoubleClick) {
+      var isDouble = lastContextMenuAt !== null && (at - lastContextMenuAt) <= DOUBLE_CLICK_MS;
+      if (!isDouble) {
+        lastContextMenuAt = at;
         return;
       }
 
-      if (rightDoubleClick === "pending") {
-        var text = getSelectedText();
-        if (!text) {
-          // Nothing to search, so leave the menu alone. The other event in
-          // this press can still send if the selection shows up there.
-          return;
-        }
-        if (typeof event.preventDefault === "function") {
-          event.preventDefault();
-        }
-        rightDoubleClick = "sent";
-        notify(text);
-      } else if (typeof event.preventDefault === "function") {
-        // Already sent. Windows still delivers contextmenu after mouseup, and
-        // the selection may already be gone. Cancel that menu anyway.
+      var text = getSelectedText();
+      if (!text) {
+        // No search, so leave the menu up. This click can start the next pair.
+        lastContextMenuAt = at;
+        return;
+      }
+      // Clear the pair before the next event, so a third quick right-click
+      // does not search again.
+      lastContextMenuAt = null;
+      if (typeof event.preventDefault === "function") {
         event.preventDefault();
       }
-
-      if (event.type === "mouseup") {
-        sawMouseUp = true;
-      } else if (event.type === "contextmenu") {
-        sawContextMenu = true;
-      }
-
-      if (sawMouseUp && sawContextMenu) {
-        clearGesture();
-      }
+      notify(text);
     }
 
     function attach(target) {
       target.addEventListener("mousedown", onMouseDown, true);
-      target.addEventListener("mouseup", onRightDoubleClick, true);
-      target.addEventListener("contextmenu", onRightDoubleClick, true);
+      target.addEventListener("contextmenu", onContextMenu, true);
 
       return function detach() {
         target.removeEventListener("mousedown", onMouseDown, true);
-        target.removeEventListener("mouseup", onRightDoubleClick, true);
-        target.removeEventListener("contextmenu", onRightDoubleClick, true);
-        cancelTimer();
+        target.removeEventListener("contextmenu", onContextMenu, true);
       };
     }
 
@@ -199,8 +135,6 @@
       if (overrides.selectedText) options.selectedText = overrides.selectedText;
       if (overrides.sendSearch) options.sendSearch = overrides.sendSearch;
       if (overrides.now) options.now = overrides.now;
-      if (overrides.setTimer) options.setTimer = overrides.setTimer;
-      if (overrides.clearTimer) options.clearTimer = overrides.clearTimer;
     }
 
     var controller = createDoubleClickSearch(options);
@@ -213,7 +147,6 @@
   var api = {
     RIGHT_BUTTON: RIGHT_BUTTON,
     DOUBLE_CLICK_MS: DOUBLE_CLICK_MS,
-    GESTURE_TIMEOUT_MS: GESTURE_TIMEOUT_MS,
     INSTALL_KEY: INSTALL_KEY,
     VERSION: VERSION,
     readSelectedText: readSelectedText,
